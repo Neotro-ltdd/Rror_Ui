@@ -1,24 +1,88 @@
-import React from 'react';
-import { AlertOctagon, AlertTriangle, CheckCircle2, FolderKanban, Layers, ShieldCheck, XCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertOctagon, AlertTriangle, CheckCircle2, FolderKanban, Layers, RefreshCw, ShieldCheck, X, XCircle } from 'lucide-react';
 import type { LogStats } from '../types/rorr';
+
+export interface TelemetryStatsError {
+  message: string;
+  correlationId?: string;
+  status?: number;
+}
 
 interface Props {
   stats: LogStats | null;
   selectedProject: string;
+  isLoading?: boolean;
+  error?: TelemetryStatsError | null;
   onRefresh?: () => void;
 }
 
-export const MetricsCharts: React.FC<Props> = ({ stats, selectedProject, onRefresh }) => {
+export const MetricsCharts: React.FC<Props> = ({
+  stats,
+  selectedProject,
+  isLoading = false,
+  error = null,
+  onRefresh,
+}) => {
+  const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
+  const currentErrorKey = error ? `${error.status ?? ''}:${error.correlationId ?? ''}:${error.message}` : null;
+  const showInlineError = Boolean(error && currentErrorKey !== dismissedErrorKey);
+
+  if (!stats && error) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-6 bg-[#09090b]">
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="w-full max-w-lg rounded-2xl bg-[#1c0f14] border border-[#ef4444]/30 p-6 space-y-4"
+        >
+          <div className="flex items-start gap-3">
+            <AlertOctagon className="w-5 h-5 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1 flex-1">
+              <h2 className="text-base font-bold text-white">Telemetry Engine Unavailable</h2>
+              <p className="text-sm text-zinc-300">{error.message}</p>
+              {error.correlationId && (
+                <p className="text-xs font-mono text-zinc-400 pt-1">
+                  Correlation ID: <span className="text-zinc-200">{error.correlationId}</span>
+                </p>
+              )}
+            </div>
+          </div>
+
+          {onRefresh && (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isLoading}
+                className="inline-flex items-center gap-2 min-h-[36px] px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-emerald-400 border border-zinc-700 text-xs font-mono font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+                <span>{isLoading ? 'Retrying Sync...' : 'Retry Telemetry Sync'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (!stats) {
     return (
-      <div className="p-12 text-center text-zinc-400 font-mono text-xs space-y-3">
-        <p className="animate-pulse">[SYS_MONITOR] Querying real-time telemetry metrics...</p>
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex-1 flex flex-col items-center justify-center p-12 text-center text-zinc-300 font-mono text-xs space-y-4 bg-[#09090b]"
+      >
+        <p className="animate-pulse motion-reduce:animate-none">[SYS_MONITOR] Querying real-time telemetry metrics...</p>
         {onRefresh && (
           <button
+            type="button"
             onClick={onRefresh}
-            className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-emerald-400 border border-zinc-700 text-[11px] transition cursor-pointer"
+            disabled={isLoading}
+            className="inline-flex items-center gap-2 min-h-[36px] px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-emerald-400 border border-zinc-700 text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
-            ↻ Retry Telemetry Sync
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+            <span>Retry Telemetry Sync</span>
           </button>
         )}
       </div>
@@ -33,6 +97,44 @@ export const MetricsCharts: React.FC<Props> = ({ stats, selectedProject, onRefre
 
   return (
     <div className="flex-1 p-6 space-y-6 overflow-y-auto bg-[#09090b]">
+      {showInlineError && error && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="rounded-xl bg-[#1c0f14] border border-[#ef4444]/30 p-4 flex items-center justify-between gap-4 flex-wrap"
+        >
+          <div className="flex items-center gap-3">
+            <AlertOctagon className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
+            <div className="text-xs space-y-0.5">
+              <p className="text-rose-300 font-semibold">{error.message}</p>
+              {error.correlationId && (
+                <p className="text-zinc-400 font-mono">Correlation ID: {error.correlationId}</p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isLoading}
+                className="inline-flex items-center gap-2 min-h-[36px] px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-emerald-400 border border-zinc-700 text-xs font-mono transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+                <span>Retry Telemetry Sync</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDismissedErrorKey(currentErrorKey)}
+              aria-label="Dismiss telemetry error"
+              className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
       {/* Dashboard Title & Overview Banner */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
@@ -156,7 +258,7 @@ export const MetricsCharts: React.FC<Props> = ({ stats, selectedProject, onRefre
           </h3>
 
           {stats.topEndpoints.length === 0 ? (
-            <p className="text-xs text-zinc-500 font-mono italic">No active unresolved endpoint errors recorded.</p>
+            <p className="text-xs text-zinc-400 font-mono italic">No active unresolved endpoint errors recorded.</p>
           ) : (
             <div className="space-y-3">
               {stats.topEndpoints.map((ep, idx) => (
