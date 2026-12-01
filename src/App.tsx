@@ -47,6 +47,8 @@ export function App() {
   const [autoScroll, setAutoScroll] = useState<boolean>(false);
   const [selectedLog, setSelectedLog] = useState<RorrLog | null>(null);
   const [stats, setStats] = useState<LogStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState<boolean>(false);
+  const [statsError, setStatsError] = useState<{ message: string; correlationId?: string; status?: number } | null>(null);
   const [revocationMessage, setRevocationMessage] = useState<string | null>(null);
 
   const isAdmin = currentUser?.role === 'Admin' || currentUser?.roleName?.toLowerCase() === 'admin';
@@ -141,21 +143,53 @@ export function App() {
   // Fetch metrics stats
   const fetchMetrics = useCallback(async () => {
     if (!currentUser) return;
+    setStatsLoading(true);
+    setStatsError(null);
     try {
       const res = await getStats(selectedProject || undefined);
       setStats(res);
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Failed to fetch stats:', err);
+      const axiosErr = err as {
+        response?: { status?: number; data?: { message?: string; correlationId?: string }; headers?: Record<string, string> };
+        message?: string;
+      };
+      const status = axiosErr?.response?.status;
+      const correlationId =
+        axiosErr?.response?.data?.correlationId ||
+        axiosErr?.response?.headers?.['x-correlation-id'];
+      const message =
+        axiosErr?.response?.data?.message ||
+        (status === 500
+          ? 'The telemetry server encountered an internal error (HTTP 500) while aggregating metrics.'
+          : axiosErr?.message || 'Unable to reach telemetry metrics service.');
+      setStatsError({ message, correlationId, status });
+    } finally {
+      setStatsLoading(false);
     }
   }, [currentUser, selectedProject]);
 
   useEffect(() => {
-    fetchProjects();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void fetchProjects();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchProjects]);
 
   useEffect(() => {
-    fetchLogs();
-    fetchMetrics();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void fetchLogs();
+        void fetchMetrics();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchLogs, fetchMetrics]);
 
   // Real-time SignalR listener setup
@@ -216,6 +250,8 @@ export function App() {
         onSelectProject={(code) => {
           setSelectedProject(code);
           setPage(1);
+          setStats(null);
+          setStatsError(null);
         }}
         isStreaming={isStreaming}
         onToggleStreaming={() => setIsStreaming(!isStreaming)}
@@ -265,7 +301,13 @@ export function App() {
           )}
 
           {activeTab === 'metrics' && (
-            <MetricsCharts stats={stats} selectedProject={selectedProject} onRefresh={fetchMetrics} />
+            <MetricsCharts
+              stats={stats}
+              selectedProject={selectedProject}
+              isLoading={statsLoading}
+              error={statsError}
+              onRefresh={fetchMetrics}
+            />
           )}
 
           {activeTab === 'simulator' && (

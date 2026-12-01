@@ -116,10 +116,20 @@ export interface AiExplanationResponse {
   explanation: string;
 }
 
+export interface ApiProblemError {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  instance?: string;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   message: string;
   data: T;
+  correlationId?: string;
+  error?: ApiProblemError;
 }
 
 export interface PaginatedResult<T> {
